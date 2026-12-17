@@ -1,6 +1,6 @@
 # ScreenHelper AI
 
-ScreenHelper captures one frame from the shared browser tab and sends it to a small server. The server calls Coarena's OpenAI-compatible vision API; the API key stays on the server and is never sent to the browser.
+ScreenHelper captures one frame from the shared browser tab and sends it to a small server. The server calls Groq's OpenAI-compatible vision API; the API key stays on the server and is never sent to the browser.
 
 ## Configure Supabase and Lipwa
 
@@ -8,7 +8,7 @@ ScreenHelper captures one frame from the shared browser tab and sends it to a sm
 2. Create or select your Supabase project, then link it with `npx supabase link <project-ref>`. The initial production schema is versioned in [`supabase/migrations`](supabase/migrations); apply it with `npx supabase db push`.
 3. Enable email/password sign-up in Supabase Auth. If email confirmation is enabled, new users must confirm before they can sign in.
 4. Create a Lipwa API key and select the receiving M-Pesa channel in the Lipwa dashboard.
-5. Set the variables listed in `.env.example` in `.env`: the Coarena key, Supabase project URL plus publishable and secret keys, Lipwa API key and channel ID, and app URL. Use `http://localhost:3000` for `PUBLIC_BASE_URL` locally; use your public HTTPS app URL in production. The CLI-created database password is also stored as `SUPABASE_DB_PASSWORD` in the ignored local `.env` file.
+5. Set the variables listed in `.env.example` in `.env`: the Groq API key, Supabase project URL plus publishable and secret keys, Lipwa API key and channel ID, and app URL. Use `http://localhost:3000` for `PUBLIC_BASE_URL` locally; use your public HTTPS app URL in production. The CLI-created database password is also stored as `SUPABASE_DB_PASSWORD` in the ignored local `.env` file.
 6. Install Node.js 20 or newer, run `npm start`, and open `http://localhost:3000` in a recent desktop browser.
 7. Create an account or sign in with email/password, connect a browser tab, then ask your question.
 
@@ -20,11 +20,11 @@ The Lipwa callback must be reachable at `${PUBLIC_BASE_URL}/api/lipwa/webhook`. 
 
 New accounts get unlimited answers during the first two hours after account creation. After that, each successful KSh 25 payment adds 50 answers. Failed AI requests restore a consumed paid answer.
 
-For staff or owner access, set `UNLIMITED_ACCESS_EMAILS` to a comma-separated list of verified account email addresses in the server environment. Those accounts bypass answer credits and do not see the purchase card. Coarena's account limits still apply.
+For staff or owner access, set `UNLIMITED_ACCESS_EMAILS` to a comma-separated list of verified account email addresses in the server environment. Those accounts bypass answer credits and do not see the purchase card. Groq's account limits still apply.
 
-The default model is `gpt-6-luna`, which supports image inputs and is listed as a free-tier option by Coarena. Set `COARENA_MODEL` in `.env` to another image-capable model offered by Coarena. The server reads `.env` directly and has no runtime package dependencies. In production, set `NODE_ENV=production` so authentication cookies use the `Secure` attribute.
+The default model is `qwen/qwen3.8-27b`, which supports image inputs on Groq. Set `GROQ_MODEL` in `.env` to another image-capable model offered by Groq. The server reads `.env` directly and has no runtime package dependencies. In production, set `NODE_ENV=production` so authentication cookies use the `Secure` attribute.
 
-The screenshot and prompt are sent to Coarena for inference. Coarena's Model API documentation says it stores every prompt and reply. Do not submit sensitive information.
+The screenshot and prompt are sent to Groq for inference. Groq says inference data is not retained by default, but may be temporarily logged for reliability or abuse monitoring for up to 30 days; see [Groq's data controls](https://console.groq.com/docs/your-data). Do not submit sensitive information.
 
 ## Android app (Expo and EAS Build)
 

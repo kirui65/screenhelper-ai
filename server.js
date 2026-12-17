@@ -19,8 +19,8 @@ try {
 }
 
 const PORT = Number(process.env.PORT || 3000);
-const COARENA_URL = (process.env.COARENA_BASE_URL || "https://coarena.ai/api/v1").replace(/\/+$/, "");
-const MODEL = process.env.COARENA_MODEL || "gpt-6-luna";
+const GROQ_URL = "https://api.groq.com/openai/v1";
+const MODEL = process.env.GROQ_MODEL || "qwen/qwen3.8-27b";
 const SUPABASE_URL = (process.env.SUPABASE_URL || "").replace(/\/+$/, "");
 const SUPABASE_PUBLIC_KEY = process.env.SUPABASE_PUBLISHABLE_KEY || process.env.SUPABASE_ANON_KEY || "";
 const SUPABASE_SECRET_KEY = process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY || "";
@@ -227,9 +227,9 @@ function validateImage(image) {
   return image;
 }
 
-async function askCoarena(image, prompt) {
-  if (!process.env.COARENA_API_KEY) {
-    throw Object.assign(new Error("The server is missing COARENA_API_KEY. Add your key to .env and restart the server."), { status: 503 });
+async function askGroq(image, prompt) {
+  if (!process.env.GROQ_API_KEY) {
+    throw Object.assign(new Error("The server is missing GROQ_API_KEY. Add your key to .env and restart the server."), { status: 503 });
   }
 
   const guidance = typeof prompt === "string" ? prompt.trim().slice(0, 4000) : "";
@@ -240,16 +240,16 @@ async function askCoarena(image, prompt) {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
   try {
-    const response = await fetch(`${COARENA_URL}/chat/completions`, {
+    const response = await fetch(`${GROQ_URL}/chat/completions`, {
       method: "POST",
       headers: {
-        Authorization: `Bearer ${process.env.COARENA_API_KEY}`,
+        Authorization: `Bearer ${process.env.GROQ_API_KEY}`,
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
         model: MODEL,
         temperature: 0.15,
-        max_tokens: 1200,
+        max_completion_tokens: 1200,
         messages: [{
           role: "system",
           content: "You are ScreenHelper, a careful screen-reading assistant. Start with the direct answer. Use general knowledge to explain visible content when useful, but separate facts from inference and never claim details you cannot see. Keep routine answers concise; use numbered steps for procedures and bullets for a few related points. Format with clean Markdown: short headings only for multi-part answers, bold sparingly, inline code for short commands, and fenced blocks for code. Do not output raw Markdown markers as decoration, avoid tables unless they clearly help, and do not add a long preamble or repeat the user's question.",
@@ -267,23 +267,23 @@ async function askCoarena(image, prompt) {
     if (!response.ok) {
       const providerMessage = data?.error?.message || data?.message;
       if (response.status === 401 || response.status === 403) {
-        throw Object.assign(new Error("Coarena rejected the API key. Check COARENA_API_KEY and its inference:write permission."), { status: 502 });
+        throw Object.assign(new Error("Groq rejected the API key. Check GROQ_API_KEY and your Groq account settings."), { status: 502 });
       }
       if (response.status === 429) {
-        throw Object.assign(new Error("Coarena is rate-limiting requests. Wait a moment and try again."), { status: 503 });
+        throw Object.assign(new Error("Groq is rate-limiting requests. Wait a moment and try again."), { status: 503 });
       }
-      throw Object.assign(new Error(providerMessage || `Coarena request failed (${response.status}).`), { status: 502 });
+      throw Object.assign(new Error(providerMessage || `Groq request failed (${response.status}).`), { status: 502 });
     }
     const answer = data?.choices?.[0]?.message?.content;
     const text = Array.isArray(answer) ? answer.map((part) => part.text || "").join("").trim() : answer?.trim();
-    if (!text) throw Object.assign(new Error("Coarena returned an empty answer. Please try again."), { status: 502 });
+    if (!text) throw Object.assign(new Error("Groq returned an empty answer. Please try again."), { status: 502 });
     return text;
   } catch (error) {
     if (error.name === "AbortError") {
-      throw Object.assign(new Error("Coarena took too long to respond. Please try again."), { status: 504 });
+      throw Object.assign(new Error("Groq took too long to respond. Please try again."), { status: 504 });
     }
     if (error.status) throw error;
-    throw Object.assign(new Error("Could not reach Coarena. Check the server's internet connection and try again."), { status: 502 });
+    throw Object.assign(new Error("Could not reach Groq. Check the server's internet connection and try again."), { status: 502 });
   } finally {
     clearTimeout(timeout);
   }
@@ -557,7 +557,7 @@ async function handleAsk(req, res) {
       const usage = await supabaseRpc("screenhelper_account_status", { p_user_id: user.id });
       return sendJson(res, 402, { error: "Your 2-hour free trial has ended. Purchase a 50-answer bundle to continue.", usage });
     }
-    const answer = await askCoarena(image, body.prompt);
+    const answer = await askGroq(image, body.prompt);
     const usage = await supabaseRpc("screenhelper_account_status", { p_user_id: user.id });
     if (unlimited) {
       usage.unlimited_access = true;
@@ -619,7 +619,7 @@ const server = http.createServer((req, res) => {
       }
       sendJson(res, 200, {
         ok: databaseLive,
-        provider: "coarena",
+        provider: "groq",
         model: MODEL,
         auth_configured: isConfigured(),
         database_live: databaseLive,
@@ -633,8 +633,8 @@ const server = http.createServer((req, res) => {
 });
 
 server.listen(PORT, "0.0.0.0", () => {
-  console.log(`ScreenHelper AI listening on http://localhost:${PORT} (Coarena model: ${MODEL})`);
-  if (!process.env.COARENA_API_KEY) console.warn("COARENA_API_KEY is not set. Add it to .env before asking questions.");
+  console.log(`ScreenHelper AI listening on http://localhost:${PORT} (Groq model: ${MODEL})`);
+  if (!process.env.GROQ_API_KEY) console.warn("GROQ_API_KEY is not set. Add it to .env before asking questions.");
 });
 
 for (const signal of ["SIGINT", "SIGTERM"]) {

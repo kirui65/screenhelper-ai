@@ -2,7 +2,7 @@
   "name": "screenhelper-ai",
   "version": "1.0.0",
   "private": true,
-  "description": "ScreenHelper AI with a secure Coarena vision API backend",
+  "description": "ScreenHelper AI with a secure Groq vision API backend",
   "scripts": {
     "start": "node server.js"
   },
