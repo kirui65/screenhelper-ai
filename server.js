@@ -607,12 +607,14 @@ const server = http.createServer((req, res) => {
   if (req.method === "GET" && url.pathname === "/health") {
     void (async () => {
       let databaseLive = false;
+      let databaseError = "";
       if (isConfigured()) {
         try {
           await supabaseAdmin("screenhelper_payments?select=id&limit=1");
           databaseLive = true;
-        } catch {
+        } catch (error) {
           databaseLive = false;
+          databaseError = error?.message || "Database request failed.";
         }
       }
       sendJson(res, 200, {
@@ -621,6 +623,7 @@ const server = http.createServer((req, res) => {
         model: MODEL,
         auth_configured: isConfigured(),
         database_live: databaseLive,
+        database_error: databaseError || undefined,
         payments_configured: Boolean(process.env.LIPWA_API_KEY && process.env.LIPWA_CHANNEL_ID && process.env.PUBLIC_BASE_URL),
       });
     })();
