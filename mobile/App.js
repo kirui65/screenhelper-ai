@@ -19,23 +19,14 @@ import {
   View,
 } from "react-native";
 import * as SecureStore from "expo-secure-store";
-import * as Crypto from "expo-crypto";
 import * as Application from "expo-application";
 import * as Linking from "expo-linking";
 import { createClient } from "@supabase/supabase-js";
-import {
-  GoogleOneTapSignIn,
-  GoogleSignInButton,
-  isCancelledResponse,
-  isNoSavedCredentialFoundResponse,
-  isSuccessResponse,
-} from "react-native-nitro-google-signin";
 import ScreenStream from "./modules/screen-stream";
 
 const API_URL = (process.env.EXPO_PUBLIC_API_URL || "").replace(/\/+$/, "");
 const SUPABASE_URL = process.env.EXPO_PUBLIC_SUPABASE_URL || "";
 const SUPABASE_KEY = process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY || "";
-const GOOGLE_WEB_CLIENT_ID = process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID || "";
 function isSecureEndpoint(value) {
   try {
     const protocol = new URL(value).protocol;
@@ -183,40 +174,6 @@ function AuthScreen({ passwordRecovery = false, recoveryMessage = "", onPassword
     }
   }
 
-  async function signInWithGoogle() {
-    if (!supabase) return;
-    setBusy(true);
-    setMessage("");
-    try {
-      if (!GOOGLE_WEB_CLIENT_ID) throw new Error("Google sign-in needs the Google Web client ID in the EAS environment.");
-      const nonceBytes = await Crypto.getRandomBytesAsync(32);
-      const nonce = Array.from(nonceBytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
-      const hashedNonce = await Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, nonce);
-      GoogleOneTapSignIn.configure({ webClientId: GOOGLE_WEB_CLIENT_ID, nonce: hashedNonce });
-      await GoogleOneTapSignIn.checkPlayServices();
-      let result = await GoogleOneTapSignIn.signIn();
-      if (isNoSavedCredentialFoundResponse(result)) result = await GoogleOneTapSignIn.createAccount();
-      if (isNoSavedCredentialFoundResponse(result)) result = await GoogleOneTapSignIn.presentExplicitSignIn();
-      if (isCancelledResponse(result)) {
-        setMessage("Google stopped after account selection. The Android OAuth client must include this app's package name and EAS signing SHA-1.");
-        return;
-      }
-      if (!isSuccessResponse(result) || !result.data.idToken) {
-        throw new Error("Google sign-in did not return an ID token. Check the Android OAuth client and signing certificate.");
-      }
-      const { error } = await supabase.auth.signInWithIdToken({
-        provider: "google",
-        token: result.data.idToken,
-        nonce,
-      });
-      if (error) throw error;
-    } catch (error) {
-      setMessage(error.message || "Could not sign in with Google.");
-    } finally {
-      setBusy(false);
-    }
-  }
-
   return (
     <ScrollView contentContainerStyle={styles.authPage} keyboardShouldPersistTaps="handled">
       <View style={styles.brandMark}><Text style={styles.brandMarkText}>S</Text></View>
@@ -248,18 +205,6 @@ function AuthScreen({ passwordRecovery = false, recoveryMessage = "", onPassword
         {mode === "login" && <TouchableOpacity onPress={() => { setMode("recovery"); setMessage(""); }} style={styles.modeToggle}>
           <Text style={styles.linkText}>Forgot your password?</Text>
         </TouchableOpacity>}
-        {(mode === "login" || mode === "signup") && <>
-          <GoogleSignInButton
-            accessibilityLabel="Continue with Google"
-            size="wide"
-            signInBehavior="none"
-            onPress={signInWithGoogle}
-            loading={busy}
-            disabled={!configured || busy || !GOOGLE_WEB_CLIENT_ID}
-            style={{ alignSelf: "center", marginTop: 12 }}
-          />
-          {!GOOGLE_WEB_CLIENT_ID && <Text style={styles.googleSetupMessage}>Google sign-in is not configured for this build.</Text>}
-        </>}
         {(mode === "login" || mode === "signup") && <TouchableOpacity onPress={() => { setMode(mode === "login" ? "signup" : "login"); setMessage(""); }} style={styles.modeToggle}>
           <Text style={styles.linkText}>{mode === "login" ? "New to ScreenHelper? Create an account" : "Already have an account? Sign in"}</Text>
         </TouchableOpacity>}
@@ -806,7 +751,6 @@ const styles = StyleSheet.create({
   modeToggle: { paddingTop: 17, alignItems: "center" },
   linkText: { color: palette.blue, fontSize: 13, fontWeight: "700" },
   message: { color: palette.blueDark, fontSize: 13, lineHeight: 19, marginVertical: 10 },
-  googleSetupMessage: { color: palette.muted, fontSize: 12, lineHeight: 17, textAlign: "center", marginTop: 8 },
   notice: { padding: 11, backgroundColor: "#fff6dd", borderRadius: 9, color: "#725313", fontSize: 12, lineHeight: 17, marginBottom: 14 },
   footnote: { color: palette.muted, fontSize: 12, lineHeight: 18, marginTop: 17 },
 

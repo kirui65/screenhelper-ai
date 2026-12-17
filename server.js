@@ -140,11 +140,6 @@ function appendSetCookie(res, cookie) {
   res.setHeader("Set-Cookie", [...(Array.isArray(existing) ? existing : existing ? [existing] : []), cookie]);
 }
 
-function clearGoogleVerifierCookie(res) {
-  const secure = process.env.NODE_ENV === "production" ? "; Secure" : "";
-  appendSetCookie(res, `sh_google_verifier=; Path=/api/auth/google; HttpOnly; SameSite=Lax; Max-Age=0${secure}`);
-}
-
 async function getSession(req, res) {
   if (!isConfigured()) return null;
   // Native clients send Supabase access tokens in the Authorization header;
@@ -314,63 +309,6 @@ async function handleAuth(req, res, action) {
     }
   } catch (error) {
     return sendJson(res, error.status === 400 || error.status === 422 ? 400 : error.status || 502, { error: error.message });
-  }
-}
-
-function publicAppUrl() {
-  const base = process.env.PUBLIC_BASE_URL;
-  if (!base) throw new Error("Set PUBLIC_BASE_URL before using Google sign-in.");
-  const url = new URL(base);
-  if (url.protocol !== "https:" && !(url.protocol === "http:" && ["localhost", "127.0.0.1"].includes(url.hostname))) {
-    throw new Error("PUBLIC_BASE_URL must use HTTPS outside localhost.");
-  }
-  return url.origin;
-}
-
-function handleGoogleStart(_req, res) {
-  if (!isConfigured() || !SUPABASE_URL) return sendJson(res, 503, { error: "Supabase is not configured yet." });
-  try {
-    const crypto = require("node:crypto");
-    const appUrl = publicAppUrl();
-    const verifier = crypto.randomBytes(32).toString("base64url");
-    const challenge = crypto.createHash("sha256").update(verifier).digest("base64url");
-    const secure = process.env.NODE_ENV === "production" ? "; Secure" : "";
-    res.setHeader("Set-Cookie", `sh_google_verifier=${encodeURIComponent(verifier)}; Path=/api/auth/google; HttpOnly; SameSite=Lax; Max-Age=300${secure}`);
-    const authorizeUrl = new URL(`${SUPABASE_URL}/auth/v1/authorize`);
-    authorizeUrl.searchParams.set("provider", "google");
-    authorizeUrl.searchParams.set("redirect_to", `${appUrl}/api/auth/google/callback`);
-    authorizeUrl.searchParams.set("code_challenge", challenge);
-    authorizeUrl.searchParams.set("code_challenge_method", "s256");
-    res.writeHead(302, { Location: authorizeUrl.toString(), "Cache-Control": "no-store" });
-    res.end();
-  } catch (error) {
-    sendJson(res, 503, { error: error.message });
-  }
-}
-
-async function handleGoogleCallback(req, res) {
-  const secure = process.env.NODE_ENV === "production" ? "; Secure" : "";
-  const fail = () => {
-    clearGoogleVerifierCookie(res);
-    res.writeHead(302, { Location: "/?auth_error=google", "Cache-Control": "no-store" });
-    res.end();
-  };
-  try {
-    const url = new URL(req.url, "http://localhost");
-    const params = cookies(req);
-    const code = url.searchParams.get("code");
-    const verifier = params.sh_google_verifier;
-    if (!code || !verifier || url.searchParams.has("error")) return fail();
-    const session = await supabaseAuth("/token?grant_type=pkce", {
-      method: "POST",
-      body: { auth_code: code, code_verifier: verifier },
-    });
-    setSessionCookies(res, session);
-    appendSetCookie(res, `sh_google_verifier=; Path=/api/auth/google; HttpOnly; SameSite=Lax; Max-Age=0${secure}`);
-    res.writeHead(302, { Location: "/", "Cache-Control": "no-store" });
-    res.end();
-  } catch {
-    fail();
   }
 }
 
@@ -646,8 +584,6 @@ const server = http.createServer((req, res) => {
   if (req.method === "POST" && url.pathname === "/api/auth/signup") return void handleAuth(req, res, "signup");
   if (req.method === "POST" && url.pathname === "/api/auth/login") return void handleAuth(req, res, "login");
   if (req.method === "POST" && url.pathname === "/api/auth/logout") return void handleLogout(req, res);
-  if (req.method === "GET" && url.pathname === "/api/auth/google") return handleGoogleStart(req, res);
-  if (req.method === "GET" && url.pathname === "/api/auth/google/callback") return void handleGoogleCallback(req, res);
   if (req.method === "POST" && url.pathname === "/api/auth/recover") return void handlePasswordRecoveryRequest(req, res);
   if (req.method === "POST" && url.pathname === "/api/auth/recover/verify") return void handlePasswordRecoveryVerify(req, res);
   if (req.method === "GET" && url.pathname === "/api/me") return void handleMe(req, res);
@@ -668,7 +604,28 @@ const server = http.createServer((req, res) => {
     res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-cache", "X-Content-Type-Options": "nosniff" });
     return fs.createReadStream(path.join(ROOT, "index.html")).pipe(res);
   }
-  if (req.method === "GET" && url.pathname === "/health") return sendJson(res, 200, { ok: true, provider: "coarena", model: MODEL, auth_configured: isConfigured(), payments_configured: Boolean(process.env.LIPWA_API_KEY && process.env.LIPWA_CHANNEL_ID && process.env.PUBLIC_BASE_URL) });
+  if (req.method === "GET" && url.pathname === "/health") {
+    void (async () => {
+      let databaseLive = false;
+      if (isConfigured()) {
+        try {
+          await supabaseAdmin("screenhelper_payments?select=id&limit=1");
+          databaseLive = true;
+        } catch {
+          databaseLive = false;
+        }
+      }
+      sendJson(res, databaseLive ? 200 : 503, {
+        ok: databaseLive,
+        provider: "coarena",
+        model: MODEL,
+        auth_configured: isConfigured(),
+        database_live: databaseLive,
+        payments_configured: Boolean(process.env.LIPWA_API_KEY && process.env.LIPWA_CHANNEL_ID && process.env.PUBLIC_BASE_URL),
+      });
+    })();
+    return;
+  }
   sendJson(res, 404, { error: "Not found." });
 });
 

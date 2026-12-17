@@ -24,12 +24,6 @@
     },
     "plugins": [
       "expo-secure-store",
-      [
-        "react-native-nitro-google-signin",
-        {
-          "iosUrlScheme": "com.googleusercontent.apps.460236624946-0bat33llb89i4bt2bnt7fcrvnm6ov3t9"
-        }
-      ],
       "./with-screen-stream"
     ],
     "extra": {
