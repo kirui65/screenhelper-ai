@@ -615,7 +615,7 @@ const server = http.createServer((req, res) => {
           databaseLive = false;
         }
       }
-      sendJson(res, databaseLive ? 200 : 503, {
+      sendJson(res, 200, {
         ok: databaseLive,
         provider: "coarena",
         model: MODEL,
